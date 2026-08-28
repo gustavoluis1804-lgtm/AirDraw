@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0,viewport-fit=cover">
+<title>AirDraw — Desenho por Gestos</title>
+<style>
+:root{
+  --bg:#080b11;--panel:rgba(12,17,27,.82);--line:#202938;--text:#f5f7fb;
+  --muted:#8e9aae;--accent:#ff6b8a;--cyan:#58e6ff;--green:#6cff9a;
+}
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:var(--bg);font-family:Inter,system-ui,-apple-system,Segoe UI,sans-serif;color:var(--text)}
+.app{height:100%;display:grid;grid-template-columns:86px 1fr 280px;grid-template-rows:74px 1fr}
+.topbar{grid-column:1/4;display:flex;align-items:center;justify-content:space-between;padding:0 22px;border-bottom:1px solid var(--line);background:rgba(7,10,15,.92);backdrop-filter:blur(16px);z-index:20}
+.brand{display:flex;gap:12px;align-items:center}.logo{width:38px;height:38px;border-radius:12px;background:linear-gradient(135deg,#ff6687,#8e5cff);display:grid;place-items:center;font-weight:900;box-shadow:0 8px 30px #ff668733}.brand b{font-size:17px}.brand span{display:block;color:var(--muted);font-size:11px;margin-top:2px}
+.status{display:flex;gap:10px;align-items:center}.pill{border:1px solid #283242;background:#111722;border-radius:999px;padding:8px 12px;color:#aeb9c9;font-size:12px}.pill.live{color:#78ffa3;border-color:#275d3c}.dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#6cff9a;margin-right:7px}
+.tools{padding:16px 12px;border-right:1px solid var(--line);display:flex;flex-direction:column;gap:10px;align-items:center;background:#090d14;z-index:10}
+.tool{width:58px;height:58px;border:1px solid #202a39;background:#101621;border-radius:16px;color:#aeb8c8;cursor:pointer;display:grid;place-items:center;font-size:22px;transition:.15s}
+.tool:hover,.tool.active{border-color:#ff6b8a;color:#fff;transform:translateY(-1px);box-shadow:0 8px 25px #ff6b8a18}.sep{height:1px;width:45px;background:#202a39;margin:3px 0}
+.colors{display:flex;flex-direction:column;gap:9px}.color{width:29px;height:29px;border-radius:50%;border:2px solid #283141;cursor:pointer}.color.active{outline:2px solid #fff;outline-offset:2px}.pink{background:#ff6687}.cyan{background:#55e7ff}.white{background:#fff}.green{background:#73ff9d}.yellow{background:#ffe36b}
+.stage{position:relative;overflow:hidden;background:#121722}
+#video{position:absolute;width:100%;height:100%;object-fit:cover;transform:scaleX(-1);filter:brightness(.48) contrast(1.05);opacity:.78}
+#canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+.vignette{position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle at center,transparent 25%,rgba(0,0,0,.33) 100%)}
+.hint{position:absolute;left:24px;bottom:24px;max-width:370px;padding:14px 16px;border:1px solid #283343;background:rgba(8,12,18,.72);backdrop-filter:blur(12px);border-radius:15px;color:#bac5d5;font-size:12px;line-height:1.55}.hint b{color:#fff}.gesture{color:#ff88a1}
+.right{border-left:1px solid var(--line);background:#090d14;padding:18px;overflow:auto}
+.card{border:1px solid #202a39;background:#0d131d;border-radius:17px;padding:15px;margin-bottom:13px}.card h3{font-size:12px;text-transform:uppercase;letter-spacing:.12em;color:#8e9aae;margin:0 0 12px}
+.big{font-size:25px;font-weight:800}.sub{color:#78869a;font-size:11px;margin-top:4px}
+.row{display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid #1a2230;font-size:12px}.row:last-child{border:0}.key{padding:5px 8px;border:1px solid #293343;background:#121925;border-radius:7px;color:#dce3ed}
+.range{width:100%}
+.action{width:100%;border:1px solid #293343;background:#121925;color:#dce3ed;padding:10px;border-radius:10px;cursor:pointer}.action:hover{background:#182130}
+#cursor{position:absolute;width:25px;height:25px;border:2px solid #fff;border-radius:50%;transform:translate(-50%,-50%);pointer-events:none;display:none;z-index:8;box-shadow:0 0 20px #fff8}
+#cursor.pinching{border-color:#6cff9a;background:#6cff9a33;box-shadow:0 0 25px #6cff9a88}
+#toast{position:absolute;top:90px;left:50%;transform:translateX(-50%);background:#111927;border:1px solid #2b3748;padding:9px 14px;border-radius:999px;font-size:12px;opacity:0;transition:.25s;pointer-events:none;z-index:30}
+#toast.show{opacity:1}
+@media(max-width:850px){.app{grid-template-columns:64px 1fr;grid-template-rows:62px 1fr}.topbar{grid-column:1/3;padding:0 12px}.right{display:none}.tools{padding:10px 6px}.tool{width:48px;height:48px}.hint{left:12px;bottom:12px;right:12px;max-width:none}.brand span{display:none}.pill{padding:7px 9px}.status .help{display:none}}
+.three-modal{position:fixed;inset:0;background:rgba(2,5,9,.82);backdrop-filter:blur(12px);z-index:100;display:none;align-items:center;justify-content:center;padding:20px}
+.three-modal.open{display:flex}.three-box{width:min(1100px,96vw);height:min(760px,92vh);background:#0b1018;border:1px solid #293445;border-radius:22px;box-shadow:0 30px 100px #000b;display:grid;grid-template-rows:64px 1fr;overflow:hidden}
+.three-head{display:flex;align-items:center;justify-content:space-between;padding:0 18px;border-bottom:1px solid #202a39}.three-head b{font-size:15px}.three-head span{color:#8491a5;font-size:11px;display:block;margin-top:3px}
+.three-actions{display:flex;gap:8px}.three-actions button{border:1px solid #2a3546;background:#121a26;color:#e8edf5;border-radius:10px;padding:8px 11px;cursor:pointer}
+#threeCanvas{width:100%;height:100%;display:block;background:radial-gradient(circle,#151e2b,#070a10)}
+.three-info{position:absolute;bottom:30px;left:50%;transform:translateX(-50%);padding:8px 13px;border:1px solid #293548;background:#0d1420dd;border-radius:999px;color:#aeb9c9;font-size:11px;pointer-events:none}
+@media(max-width:700px){.three-box{height:90vh}.three-head{padding:0 12px}.three-head span{display:none}.three-actions button{padding:7px 8px}}
+</style>
+</head>
+<body>
+<div class="app">
+<header class="topbar">
+  <div class="brand"><div class="logo">✦</div><div><b>AirDraw</b><span>desenhe no ar com suas mãos</span></div></div>
+  <div class="status"><div class="pill live"><i class="dot"></i><span id="cameraStatus">Câmera pronta</span></div><div class="pill help">☝ Desenhar &nbsp; • &nbsp; 🤏 Mover</div></div>
+</header>
+
+<aside class="tools">
+  <button class="tool active" id="drawBtn" title="Desenhar">✎</button>
+  <button class="tool" id="selectBtn" title="Selecionar">⌖</button>
+  <button class="tool" id="undoBtn" title="Desfazer">↶</button>
+  <button class="tool" id="clearBtn" title="Limpar">⌫</button>
+  <button class="tool" id="threeDBtn" title="Transformar em 3D">◇</button>
+  <div class="sep"></div>
+  <div class="colors">
+    <button class="color pink active" data-color="#ff6687"></button>
+    <button class="color cyan" data-color="#55e7ff"></button>
+    <button class="color white" data-color="#ffffff"></button>
+    <button class="color green" data-color="#73ff9d"></button>
+    <button class="color yellow" data-color="#ffe36b"></button>
+  </div>
+</aside>
+
+<main class="stage" id="stage">
+  <video id="video" autoplay muted playsinline></video>
+  <canvas id="canvas"></canvas>
+  <div id="cursor"></div>
+  <div class="vignette"></div>
+  <div id="toast"></div>
+  <div class="hint">
+    <b>Como usar</b><br>
+    <span class="gesture">☝ Dedo indicador esticado</span> → desenha.<br>
+    <span class="gesture">🤏 Belisque (polegar + indicador)</span> → pega o desenho e arrasta.<br>
+    Abra a mão ou abaixe o dedo → pausa.
+  </div>
+</main>
+
+<aside class="right">
+  <div class="card"><h3>Gestos</h3>
+    <div class="row"><span>Indicador esticado</span><span class="key">DESENHAR</span></div>
+    <div class="row"><span>Polegar + indicador</span><span class="key">MOVER</span></div>
+    <div class="row"><span>Mão aberta</span><span class="key">PAUSAR</span></div>
+  </div>
+  <div class="card"><h3>Pincel</h3>
+    <div class="big"><span id="sizeValue">7</span> px</div>
+    <div class="sub">Tamanho do traço</div>
+    <input class="range" id="size" type="range" min="2" max="24" value="7">
+  </div>
+  <div class="card"><h3>Estado</h3>
+    <div class="row"><span>Modo</span><span id="modeText">Desenho</span></div>
+    <div class="row"><span>Gestão</span><span id="gestureText">Aguardando mão</span></div>
+    <div class="row"><span>Traços</span><span id="strokeCount">0</span></div>
+  </div>
+  <div class="card">
+    <button class="action" id="cameraBtn">▶ Ativar câmera</button>
+  </div>
+  <div class="card">
+    <button class="action" id="make3DBtn">✦ Transformar desenhos em 3D</button>
+  </div>
+</aside>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/control_utils/control_utils.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js"></script>
+<div class="three-modal" id="threeModal">
+  <div class="three-box">
+    <div class="three-head">
+      <div><b>✦ Desenho em 3D</b><span>Arraste para girar • Scroll/pinça para zoom</span></div>
+      <div class="three-actions">
+        <button id="reset3D">↻ Resetar</button>
+        <button id="close3D">✕ Fechar</button>
+      </div>
+    </div>
+    <div style="position:relative;min-height:0">
+      <canvas id="threeCanvas"></canvas>
+      <div class="three-info">Cada traço vira um objeto 3D com profundidade e iluminação</div>
+    </div>
+  </div>
+</div>
+<script>
+const video=document.getElementById('video'), canvas=document.getElementById('canvas'), ctx=canvas.getContext('2d');
+const stage=document.getElementById('stage'), cursor=document.getElementById('cursor');
+const toast=document.getElementById('toast');
+let W=0,H=0, color='#ff6687', size=7, mode='draw', drawing=false, pinching=false;
+let strokes=[], current=null, selected=null, moveLast=null, camera=null, cameraOn=false;
+
+function resize(){
+  const r=stage.getBoundingClientRect(), d=Math.min(devicePixelRatio||1,2);
+  W=r.width;H=r.height;canvas.width=W*d;canvas.height=H*d;canvas.style.width=W+'px';canvas.style.height=H+'px';ctx.setTransform(d,0,0,d,0,0);redraw();
+}
+addEventListener('resize',resize); resize();
+
+function toastMsg(t){toast.textContent=t;toast.classList.add('show');clearTimeout(toastMsg.t);toastMsg.t=setTimeout(()=>toast.classList.remove('show'),1400)}
+function redraw(){
+  ctx.clearRect(0,0,W,H);
+  for(const s of strokes){
+    if(!s.points.length) continue;
+    ctx.save();ctx.strokeStyle=s.color;ctx.lineWidth=s.size;ctx.lineCap='round';ctx.lineJoin='round';
+    if(s===selected){ctx.shadowColor=s.color;ctx.shadowBlur=14}
+    ctx.beginPath();ctx.moveTo(s.points[0].x,s.points[0].y);
+    for(let i=1;i<s.points.length;i++)ctx.lineTo(s.points[i].x,s.points[i].y);
+    ctx.stroke();ctx.restore();
+  }
+}
+function dist(a,b){return Math.hypot(a.x-b.x,a.y-b.y)}
+function nearestStroke(p){
+  let best=null,bd=28;
+  for(const s of strokes) for(const q of s.points){
+    const d=dist(p,q); if(d<bd){bd=d;best=s}
+  }
+  return best;
+}
+function moveStroke(s,dx,dy){s.points.forEach(p=>{p.x+=dx;p.y+=dy});}
+
+document.querySelectorAll('.color').forEach(b=>b.onclick=()=>{color=b.dataset.color;document.querySelectorAll('.color').forEach(x=>x.classList.remove('active'));b.classList.add('active')});
+document.getElementById('size').oninput=e=>{size=+e.target.value;document.getElementById('sizeValue').textContent=size};
+document.getElementById('drawBtn').onclick=()=>setMode('draw');
+document.getElementById('selectBtn').onclick=()=>setMode('select');
+function setMode(m){mode=m;document.querySelectorAll('.tool').forEach(x=>x.classList.remove('active'));document.getElementById(m==='draw'?'drawBtn':'selectBtn').classList.add('active');document.getElementById('modeText').textContent=m==='draw'?'Desenho':'Seleção'}
+document.getElementById('undoBtn').onclick=()=>{strokes.pop();selected=null;redraw();updateCount()};
+document.getElementById('clearBtn').onclick=()=>{strokes=[];selected=null;redraw();updateCount();toastMsg('Tela limpa')};
+function updateCount(){document.getElementById('strokeCount').textContent=strokes.length}
+
+function pointerPoint(x,y){return {x:W-x,y:y}} // mirror camera coordinates
+function handleGesture(p, g){
+  const pt=pointerPoint(p.x,p.y);
+  cursor.style.left=pt.x+'px';cursor.style.top=pt.y+'px';cursor.style.display='block';
+  cursor.classList.toggle('pinching',g==='pinch');
+  document.getElementById('gestureText').textContent=g==='draw'?'☝ Desenhando':g==='pinch'?'🤏 Movendo':'Mão detectada';
+
+  if(g==='pinch'){
+    if(!pinching){
+      selected=nearestStroke(pt); moveLast=pt;
+      if(selected) toastMsg('Desenho selecionado');
+    } else if(selected && moveLast){
+      moveStroke(selected,pt.x-moveLast.x,pt.y-moveLast.y); redraw(); moveLast=pt;
+    }
+    pinching=true; drawing=false; current=null; return;
+  }
+  pinching=false;moveLast=null;selected=null;
+  if(g==='draw' && mode==='draw'){
+    if(!drawing){current={points:[pt],color,size};strokes.push(current);drawing=true;updateCount()}
+    else current.points.push(pt);
+    redraw();
+  } else {drawing=false;current=null}
+}
+
+const hands=new Hands({locateFile:file=>`https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`});
+hands.setOptions({maxNumHands:1,modelComplexity:1,minDetectionConfidence:.62,minTrackingConfidence:.62});
+hands.onResults(res=>{
+  if(!res.multiHandLandmarks?.length){cursor.style.display='none';drawing=false;pinching=false;document.getElementById('gestureText').textContent='Aguardando mão';return}
+  const lm=res.multiHandLandmarks[0];
+  const index=lm[8], thumb=lm[4], wrist=lm[0];
+  // Camera frame is mirrored on screen; landmark x is converted to screen space below.
+  const tip={x:index.x*W,y:index.y*H};
+  const pinchD=Math.hypot(index.x-thumb.x,index.y-thumb.y);
+  const indexExtended=index.y < lm[6].y && lm[6].y < lm[5].y;
+  const middleFolded=lm[12].y > lm[10].y;
+  const pinch=pinchD<.055;
+  const draw=indexExtended && middleFolded && !pinch;
+  handleGesture(tip,pinch?'pinch':draw?'draw':'pause');
+});
+
+async function startCamera(){
+  if(cameraOn)return;
+  try{
+    const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:1280},height:{ideal:720}},audio:false});
+    video.srcObject=stream; await video.play();
+    camera=new Camera(video,{onFrame:async()=>hands.send({image:video}),width:1280,height:720});
+    camera.start();cameraOn=true;
+    document.getElementById('cameraStatus').textContent='Câmera ativa';
+    document.getElementById('cameraBtn').textContent='● Câmera ativa';
+    toastMsg('Câmera ativada');
+  }catch(e){document.getElementById('cameraStatus').textContent='Permissão necessária';toastMsg('Permita o acesso à câmera')}
+}
+document.getElementById('cameraBtn').onclick=startCamera;
+
+// ===== MODO 3D =====
+const threeModal = document.getElementById('threeModal');
+const threeCanvas = document.getElementById('threeCanvas');
+const make3DBtn = document.getElementById('make3DBtn');
+const threeDBtn = document.getElementById('threeDBtn');
+let scene3D, camera3D, renderer3D, group3D;
+let dragging3D=false, lastX3D=0, lastY3D=0, rotX3D=-0.35, rotY3D=0.35, zoom3D=1;
+
+function hexColor(c){ return new THREE.Color(c || '#ff6687'); }
+
+function init3D(){
+  if(renderer3D) return;
+  scene3D = new THREE.Scene();
+  scene3D.background = new THREE.Color(0x070a10);
+  camera3D = new THREE.PerspectiveCamera(45,1,.1,2000);
+  camera3D.position.set(0,0,320);
+
+  renderer3D = new THREE.WebGLRenderer({canvas:threeCanvas,antialias:true,alpha:true});
+  renderer3D.setPixelRatio(Math.min(devicePixelRatio||1,2));
+
+  scene3D.add(new THREE.AmbientLight(0xffffff,.65));
+  const key = new THREE.DirectionalLight(0xffffff,1.8);
+  key.position.set(120,160,220); scene3D.add(key);
+  const fill = new THREE.PointLight(0x99ddff,1.3,800);
+  fill.position.set(-160,-80,180); scene3D.add(fill);
+
+  group3D = new THREE.Group();
+  scene3D.add(group3D);
+
+  threeCanvas.addEventListener('pointerdown', e=>{
+    dragging3D=true; lastX3D=e.clientX; lastY3D=e.clientY;
+    threeCanvas.setPointerCapture(e.pointerId);
+  });
+  threeCanvas.addEventListener('pointermove', e=>{
+    if(!dragging3D) return;
+    rotY3D += (e.clientX-lastX3D)*.008;
+    rotX3D += (e.clientY-lastY3D)*.008;
+    rotX3D=Math.max(-1.45,Math.min(1.45,rotX3D));
+    lastX3D=e.clientX; lastY3D=e.clientY;
+  });
+  threeCanvas.addEventListener('pointerup',()=>dragging3D=false);
+  threeCanvas.addEventListener('pointercancel',()=>dragging3D=false);
+  threeCanvas.addEventListener('wheel',e=>{
+    e.preventDefault();
+    zoom3D *= Math.exp(-e.deltaY*.001);
+    zoom3D=Math.max(.45,Math.min(2.4,zoom3D));
+  },{passive:false});
+
+  animate3D();
+}
+
+function makeTube(points, color, width, depth=7){
+  if(!points || points.length<2) return null;
+  // Converte coordenadas da tela para um plano 3D centralizado.
+  const pts = points.map(p=>new THREE.Vector3(
+    (p.x-W/2)*0.62,
+    -(p.y-H/2)*0.62,
+    0
+  ));
+  // Simplifica pontos excessivos para manter o modelo leve.
+  const sampled=[];
+  for(let i=0;i<pts.length;i+=Math.max(1,Math.floor(pts.length/180))) sampled.push(pts[i]);
+  if(sampled[sampled.length-1]!==pts[pts.length-1]) sampled.push(pts[pts.length-1]);
+  const curve=new THREE.CatmullRomCurve3(sampled);
+  const geometry=new THREE.TubeGeometry(curve,Math.max(8,sampled.length*2),Math.max(1.2,width*0.42),8,false);
+  const material=new THREE.MeshStandardMaterial({
+    color:hexColor(color),metalness:.18,roughness:.28,
+    emissive:hexColor(color),emissiveIntensity:.08
+  });
+  return new THREE.Mesh(geometry,material);
+}
+
+function build3D(){
+  init3D();
+  while(group3D.children.length){
+    const obj=group3D.children.pop();
+    obj.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material)o.material.dispose()});
+  }
+
+  const scale = Math.max(.5,Math.min(1.3,180/Math.max(W,H)));
+  strokes.forEach(s=>{
+    const mesh=makeTube(s.points,s.color,s.size);
+    if(mesh){mesh.scale.setScalar(scale);group3D.add(mesh)}
+  });
+
+  // Chão sutil para dar referência de profundidade.
+  const planeGeo=new THREE.PlaneGeometry(520,520);
+  const planeMat=new THREE.MeshStandardMaterial({color:0x0d1420,roughness:1,metalness:0});
+  const plane=new THREE.Mesh(planeGeo,planeMat);
+  plane.rotation.x=-Math.PI/2; plane.position.y=-120; plane.position.z=-35;
+  group3D.add(plane);
+
+  threeModal.classList.add('open');
+  resize3D();
+  toastMsg('Desenhos transformados em 3D');
+}
+
+function resize3D(){
+  if(!renderer3D)return;
+  const r=threeCanvas.getBoundingClientRect();
+  renderer3D.setSize(Math.max(1,r.width),Math.max(1,r.height),false);
+  camera3D.aspect=Math.max(1,r.width)/Math.max(1,r.height);
+  camera3D.updateProjectionMatrix();
+}
+
+function animate3D(){
+  requestAnimationFrame(animate3D);
+  if(!renderer3D)return;
+  group3D.rotation.x=rotX3D;
+  group3D.rotation.y=rotY3D;
+  camera3D.position.z=320/zoom3D;
+  renderer3D.render(scene3D,camera3D);
+}
+
+document.getElementById('close3D').onclick=()=>threeModal.classList.remove('open');
+document.getElementById('reset3D').onclick=()=>{
+  rotX3D=-0.35;rotY3D=.35;zoom3D=1;
+};
+make3DBtn.onclick=build3D;
+threeDBtn.onclick=build3D;
+addEventListener('resize',resize3D);
+
+startCamera();
+</script>
+</body>
+</html>
